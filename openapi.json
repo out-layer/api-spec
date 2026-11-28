@@ -7309,7 +7309,7 @@
         ],
         "operationId": "askWalletContractOperation",
         "summary": "Ask for an operation of the wallet contract",
-        "description": "The agent asks for an operation under an `id` of its own choice. The\nrequest is signed by the agent's key (see `AgentSignature`); no API key\nis sent. The answer says where the operation stands:\n\n* refused — a 4xx, and no operation exists under the `id`;\n* `pending_approval` — the policy asks for approvers. `approval_id`\n  names the vote, which is read and cast on like any other\n  (`GET /wallet/v1/approval/{id}`, `POST /wallet/v1/approve/{id}`);\n  its type is `wallet_contract`, and it lives 24 hours: asked again\n  later than that, approved or not, the operation is closed. The\n  policy's `webhook_url` receives `approval_needed` with\n  `operation_id` (this `id`), `approval_id`, `type` and `required`;\n* `awaiting_signature` — the operation is prepared: `message` is the\n  wallet contract's request for it and `tee_half` is the enclave's\n  signature over that request.\n\n**Asking again under the same `id` continues the same operation**, and\nthe body has to be the same operation: another content under a used\n`id` is refused with `409 conflict`. An approval starts nothing. Once\nthe approvers have voted, the agent sends the same request again: an\napproved operation is then prepared, and one whose vote ended any other\nway is `closed` with the reason. For an operation that is past the\npolicy's judgement the answer is where it stands.\n\n**Usage is counted when the request is prepared**, with the answer\nthat hands out `tee_half`, because from that moment the agent holds\neverything it needs to execute the request. It is not given back: not\nwhen the request is never relayed, and not when it fails on chain.\n\n**The agent signs its half last.** Before signing, it checks that\n`message` is the operation it asked for, from its own wallet contract:\nthe receiver, the method, the arguments and the amounts. Then it signs\nits half over the request and sends it to the `relay` route.\n`WalletContract.run` of `@outlayer/sdk` does the check, the signature\nand the relay.\n\nA prepared request that is not relayed within ten minutes is `closed`: the\nwallet contract accepts a request for ten minutes from its `created_at_ns`.\nA `closed` operation stays closed; asking for the same thing again\ntakes another `id`.\n\nA swap and a withdrawal to another chain go through 1Click. The request\nsends the input to the deposit address of a quote made for this\noperation, and `quote` carries its figures. The quote waits ten minutes\nfor the input; an input that arrives later is returned by 1Click to the\nwallet contract. The result of a swap arrives in the wallet contract's\nbalance inside NEAR Intents, and so does a refund.\n\nOne operation of a wallet runs at a time, so its limits are counted\ncorrectly (`409 wallet_busy`). A wallet contract operation is not a\nrow under `/wallet/v1/requests`: it is read at\n`GET /wallet/contract/v1/operations/{id}`.\n\n**A wallet has one prepared request at a time.** While an operation\nis `awaiting_signature` and the wallet contract would still take its\nrequest, another operation is not prepared: it is refused with\n`409 conflict`, naming the operation that waits, and nothing exists\nunder the new `id`. Relay the waiting operation, or ask again once its\nten minutes have ended. Asking under the waiting operation's own `id`\nanswers where it stands.\n\nA live quote is counted against the wallet's quote budget before it\nis asked for. When the counter cannot be reached the operation is\nrefused with `503 upstream_unavailable` and nothing is prepared.\n",
+        "description": "The agent asks for an operation under an `id` of its own choice. The\nrequest is signed by the agent's key (see `AgentSignature`); no API key\nis sent. The answer says where the operation stands:\n\n* refused — a 4xx, and no operation exists under the `id`;\n* `pending_approval` — the policy asks for approvers. `approval_id`\n  names the vote, which is read and cast on like any other\n  (`GET /wallet/v1/approval/{id}`, `POST /wallet/v1/approve/{id}`);\n  its type is `wallet_contract`, and it lives 24 hours: asked again\n  later than that, approved or not, the operation is closed. The\n  policy's `webhook_url` receives `approval_needed` with\n  `operation_id` (this `id`), `approval_id`, `type` and `required`;\n* `awaiting_signature` — the operation is prepared: `message` is the\n  wallet contract's request for it and `tee_half` is the enclave's\n  signature over that request.\n\n**Asking again under the same `id` continues the same operation**, and\nthe body has to be the same operation: another content under a used\n`id` is refused with `409 conflict`. An approval starts nothing. Once\nthe approvers have voted, the agent sends the same request again: an\napproved operation is then prepared, and one whose vote ended any other\nway is `closed` with the reason. For an operation that is past the\npolicy's judgement the answer is where it stands.\n\n**Usage is counted when the request is prepared**, with the answer\nthat hands out `tee_half`, because from that moment the agent holds\neverything it needs to execute the request. It is not given back: not\nwhen the request is never relayed, and not when it fails on chain.\n\n**The agent signs its half last.** Before signing, it checks that\n`message` is the operation it asked for, from its own wallet contract:\nthe receiver, the method, the arguments and the amounts. Then it signs\nits half over the request and sends it to the `relay` route.\n`WalletContract.run` of `@outlayer/sdk` does the check, the signature\nand the relay.\n\nA prepared request that is not relayed within ten minutes is `closed`: the\nwallet contract accepts a request for ten minutes from its `created_at_ns`.\nA `closed` operation stays closed; asking for the same thing again\ntakes another `id`.\n\nA swap and a withdrawal to another chain go through 1Click. The request\nsends the input to the deposit address of a quote made for this\noperation, and `quote` carries its figures. The quote waits ten minutes\nfor the input; an input that arrives later is returned by 1Click to the\nwallet contract. The result of a swap arrives in the wallet contract's\nbalance inside NEAR Intents, and so does a refund.\n\nOne operation of a wallet runs at a time, so its limits are counted\ncorrectly (`409 wallet_busy`). A wallet contract operation is not a\nrow under `/wallet/v1/requests`: it is read at\n`GET /wallet/contract/v1/operations/{id}`.\n\n**A wallet has one prepared request at a time.** While an operation\nis `awaiting_signature`, or `relayed` with no outcome yet, and the\nwallet contract would still take its request, another operation is not\nprepared: it is refused with `409 operation_waiting`, whose\n`waiting_operation_id` is the waiting operation's `id`\n(`OperationWaitingResponse`), and nothing exists under the new `id`.\nRelay the waiting operation or read it by its `id`, or ask again once\nits ten minutes have ended. Asking under the waiting operation's own\n`id` answers where it stands.\n\nA live quote is counted against the wallet's quote budget before it\nis asked for. When the counter cannot be reached the operation is\nrefused with `503 upstream_unavailable` and nothing is prepared.\n",
         "security": [
           {
             "AgentAccount": [],
@@ -7420,13 +7420,16 @@
             }
           },
           "409": {
-            "description": "`conflict`: the request's nonce was already taken (sign the request again with another nonce), or the `id` was used for another content, or 20 operations of this wallet already wait for the approvers, or another operation of this wallet is prepared and waits for the agent's half (`message` names it). `wallet_busy`: another operation is using this wallet (`WalletBusyResponse`).",
+            "description": "`conflict`: the request's nonce was already taken (sign the request again with another nonce), or the `id` was used for another content, or 20 operations of this wallet already wait for the approvers. `operation_waiting`: another operation of this wallet is prepared and not over; `waiting_operation_id` names it (`OperationWaitingResponse`). `wallet_busy`: another operation is using this wallet (`WalletBusyResponse`).",
             "content": {
               "application/json": {
                 "schema": {
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/OperationWaitingResponse"
                     },
                     {
                       "$ref": "#/components/schemas/WalletBusyResponse"
@@ -9197,6 +9200,7 @@
           "already_approved",
           "bad_request",
           "conflict",
+          "operation_waiting",
           "duplicate_idempotency_key",
           "onchain_tx_failed",
           "internal_error",
@@ -9666,6 +9670,30 @@
               "null"
             ],
             "description": "Seconds until the counter that refused this clears; null when unknown."
+          }
+        }
+      },
+      "OperationWaitingResponse": {
+        "type": "object",
+        "description": "The `409` of `POST /wallet/contract/v1/operations` when another operation of the wallet is prepared and not over: it waits for the agent's half, or it was relayed and has no outcome yet, and the wallet contract would still take its request. Nothing exists under the `id` that was asked for.",
+        "required": [
+          "error",
+          "message",
+          "waiting_operation_id"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "operation_waiting"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "waiting_operation_id": {
+            "type": "string",
+            "description": "The `id` the agent asked for the waiting operation under. Relay it, or read it at `GET /wallet/contract/v1/operations/{id}`; once it is over, or its ten minutes have ended, the next operation is prepared."
           }
         }
       },

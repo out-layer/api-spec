@@ -6331,12 +6331,14 @@ paths:
         `GET /wallet/contract/v1/operations/{id}`.
 
         **A wallet has one prepared request at a time.** While an operation
-        is `awaiting_signature` and the wallet contract would still take its
-        request, another operation is not prepared: it is refused with
-        `409 conflict`, naming the operation that waits, and nothing exists
-        under the new `id`. Relay the waiting operation, or ask again once its
-        ten minutes have ended. Asking under the waiting operation's own `id`
-        answers where it stands.
+        is `awaiting_signature`, or `relayed` with no outcome yet, and the
+        wallet contract would still take its request, another operation is not
+        prepared: it is refused with `409 operation_waiting`, whose
+        `waiting_operation_id` is the waiting operation's `id`
+        (`OperationWaitingResponse`), and nothing exists under the new `id`.
+        Relay the waiting operation or read it by its `id`, or ask again once
+        its ten minutes have ended. Asking under the waiting operation's own
+        `id` answers where it stands.
 
         A live quote is counted against the wallet's quote budget before it
         is asked for. When the counter cannot be reached the operation is
@@ -6438,15 +6440,16 @@ paths:
             `conflict`: the request's nonce was already taken (sign the
             request again with another nonce), or the `id` was used for another
             content, or 20 operations of this wallet already wait for the
-            approvers, or another operation of this wallet is prepared and
-            waits for the agent's half (`message` names it).
-            `wallet_busy`: another operation is using this wallet
-            (`WalletBusyResponse`).
+            approvers. `operation_waiting`: another operation of this wallet
+            is prepared and not over; `waiting_operation_id` names it
+            (`OperationWaitingResponse`). `wallet_busy`: another operation is
+            using this wallet (`WalletBusyResponse`).
           content:
             application/json:
               schema:
                 oneOf:
                   - $ref: '#/components/schemas/ErrorResponse'
+                  - $ref: '#/components/schemas/OperationWaitingResponse'
                   - $ref: '#/components/schemas/WalletBusyResponse'
         '429':
           description: >-
@@ -7807,6 +7810,10 @@ components:
         - already_approved
         - bad_request
         - conflict
+        # 409. A wallet contract operation was asked for while another one of
+        # the wallet is prepared and not over. The body is
+        # OperationWaitingResponse: `waiting_operation_id` is that one's `id`.
+        - operation_waiting
         - duplicate_idempotency_key
         - onchain_tx_failed
         - internal_error
@@ -8187,6 +8194,29 @@ components:
         retry_after_seconds:
           type: [integer, 'null']
           description: Seconds until the counter that refused this clears; null when unknown.
+
+    OperationWaitingResponse:
+      type: object
+      description: >-
+        The `409` of `POST /wallet/contract/v1/operations` when another
+        operation of the wallet is prepared and not over: it waits for the
+        agent's half, or it was relayed and has no outcome yet, and the wallet
+        contract would still take its request. Nothing exists under the `id`
+        that was asked for.
+      required: [error, message, waiting_operation_id]
+      properties:
+        error:
+          type: string
+          enum: [operation_waiting]
+        message:
+          type: string
+        waiting_operation_id:
+          type: string
+          description: >-
+            The `id` the agent asked for the waiting operation under. Relay
+            it, or read it at `GET /wallet/contract/v1/operations/{id}`; once
+            it is over, or its ten minutes have ended, the next operation is
+            prepared.
 
     WalletBusyResponse:
       type: object
