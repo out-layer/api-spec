@@ -28,7 +28,22 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
   has no active binding and has a wallet contract runs as the wallet
   contract's account. The policy's webhook receives `operation_updated`
   (`operation_id`, `type`, `status`, `tx_hash`, `reason`) on each change of
-  an operation's status. Nothing of the binding routes changes.
+  an operation's status. A wallet has one prepared request at a time: while
+  another operation was handed `tee_half`, did not succeed and is within its
+  ten minutes (and 30 seconds for the chain's clock), a new `id` is refused
+  with `409 operation_waiting` (`OperationWaitingResponse`, whose
+  `waiting_operation_id` names that operation); the same `id` continues.
+  Nothing of the binding routes changes.
+- **The keystore's statement over a policy** (`OUTLAYER_WALLET_POLICY/V1`,
+  lines `dao`, `wallet`, `blob`, `policy`, `vote`), signed with the
+  keystore's ed25519 registration key in the keystore DAO: `encryptPolicy`
+  answers `policy_json`, `keystore_public_key` and
+  `policy_statement_signature` with `policy_hash` (the `vote` line), so the
+  owner holds the ciphertext to its plaintext before signing it into a
+  transaction. `POST /wallet/v1/open-policy` (`openPolicy`) answers the
+  plaintext of a ciphertext the caller sends with the same statement
+  (`OpenPolicyResponse`); a ciphertext that is not the wallet's policy, or
+  whose plaintext is not JSON, is `400`.
 
 ### Changed
 
@@ -167,8 +182,13 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
 - **A locked policy** (`approval.locked`): the policy is changed only with
   its approvers' quorum. While it is set, `signPolicy` answers
   `PolicyUpdatePending` (`status: pending_approval`, a `policy_update`
-  approval the approvers vote on — `request_data.policy` is the new policy —
-  and a `request_id`); once the threshold is met the signature is on
+  approval the approvers vote on, and a `request_id`). Its `request_data`,
+  also in the `approval_needed` webhook, carries `policy_hash`, `version`,
+  `locked`, `caller`, `wallet_pubkey`, `encrypted_data` and the new policy as
+  `policy_json` with the keystore's statement over it
+  (`keystore_public_key`, `policy_statement_signature`): an approver shows
+  that text only when the statement verifies with the operation's
+  `policy_hash`; once the threshold is met the signature is on
   `getRequest` (`result.wallet_signature`, `version`, `locked`,
   `encrypted_data`), and the owner sends `store_wallet_policy` with it. The
   owner alone can set the lock (a tightening) and cannot clear it; a delete
