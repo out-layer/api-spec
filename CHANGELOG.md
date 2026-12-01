@@ -6,6 +6,21 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
 
 ### Added
 
+- **Votes that expire, and two freezes**: an approver signs
+  `{approve|reject}:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}`;
+  approvals answer `valid_until` (`expires_at` in unix seconds), and no vote
+  counts from then on. `encryptPolicy` takes `frozen`, the policy's own
+  freeze; `getPolicy` answers `policy_frozen` and `contract_frozen` beside
+  `frozen`. `signPolicy` takes `unfreeze`; a held write's `request_data`
+  carries `unfreeze` and `in_force` (the policy in force with the keystore's
+  statement), and its op `replaces_updated_at`, the state of the chain the
+  votes are bound to.
+- **Locks, freezes and deletes**: a lock that names the account storing the
+  policy among its approvers is refused (`400`); approve and reject answer
+  `409 conflict` once `valid_until` has passed; `freeze_wallet` moves the
+  policy's version on, and `delete_wallet_policy` keeps the version record
+  and moves it on (`get_wallet_policy_version`), so no signature made before
+  either stores.
 - Agent On-chain custody: an agent's main balance in a wallet contract that
   executes a request only under two signatures, the agent's own and one from
   the enclave. `GET /wallet/v1/contract/key`, `PUT /wallet/v1/contract` and
@@ -189,17 +204,21 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
   (`keystore_public_key`, `policy_statement_signature`): an approver shows
   that text only when the statement verifies with the operation's
   `policy_hash`; once the threshold is met the signature is on
-  `getRequest` (`result.wallet_signature`, `version`, `locked`,
-  `encrypted_data`), and the owner sends `store_wallet_policy` with it. The
+  `getRequest` (`result.wallet_signature`, `version`, `locked`, `unfreeze`,
+  `valid_until`, `encrypted_data`), and the owner sends `store_wallet_policy` with it. The
   owner alone can set the lock (a tightening) and cannot clear it; a delete
-  is refused on chain while it is set; freezing stays the owner's.
+  is refused on chain while it is set; freezing stays the owner's, and
+  under a lock the freeze is lifted only by a policy write with `unfreeze`,
+  which the quorum approves.
   `encryptPolicy` and the keystore accept the lock only with a reachable
   quorum (`400 invalid_request` otherwise), and `encryptPolicy` answers
   `policy_hash`, the sha256 of the canonical plaintext the votes bind.
 - **Policy versions and deadlines**: `signPolicy`'s `SignedPolicy` carries
-  `version` (the chain's plus one), `locked` and `valid_until` (seven days
-  from signing), all inside the signature; `store_wallet_policy` takes all
-  three, a signature is good for one write and not after its deadline.
+  `version` (the chain's plus one), `locked`, `unfreeze` and `valid_until`
+  (seven days from signing; for a write the approvers released, at most one
+  day past the end of their approval), all inside the signature
+  (`store_wallet_policy:v3:…`); `store_wallet_policy` takes all four, a
+  signature is good for one write and not after its deadline.
   `getPolicy` answers `version` and `locked`.
 
 ### Removed

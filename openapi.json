@@ -3802,7 +3802,7 @@
         ],
         "operationId": "getPolicy",
         "summary": "Get current decrypted policy",
-        "description": "Returns the wallet's current policy (decrypted by the keystore TEE),\nplus the current usage counters used by velocity-limit checks.\n\n`policy` states whether a policy exists at all: `none` — no policy is\nstored and every operation is allowed; `stored` — the `rules`,\n`approval`, `capabilities` and `authorized_key_hashes` fields are the\npolicy as written. A response without `policy` could not read the\nchain; it says nothing about the policy rather than guessing.\n\n`version` and `locked` are the policy's state on chain: the version\nthe next `store_wallet_policy` must exceed by one, and whether that\nwrite (and a delete) needs the approvers' quorum. Both absent when the\nchain could not be read.\n\nA response that carries `version` describes ONE record of the chain,\nread at the newest block when the call is made: `rules`, `approval`,\n`capabilities`, `authorized_key_hashes`, `refund_addresses` and\n`frozen` are that record's, so a policy stored a moment ago reads back\nas stored, with nothing to invalidate first. An RPC node a block behind\ncan still answer the previous record for a moment: compare what you\nwrote and retry on a mismatch. A response without `version` could not\nread the chain and answers the coordinator's last copy. A record the\nkeystore could not decrypt is an error (`503` when the keystore is\nunavailable), never a version without its rules.\n",
+        "description": "Returns the wallet's current policy (decrypted by the keystore TEE),\nplus the current usage counters used by velocity-limit checks.\n\n`policy` states whether a policy exists at all: `none` — no policy is\nstored and every operation is allowed; `stored` — the `rules`,\n`approval`, `capabilities` and `authorized_key_hashes` fields are the\npolicy as written. A response without `policy` could not read the\nchain; it says nothing about the policy rather than guessing.\n\n`version` and `locked` are the policy's state on chain: the version\nthe next `store_wallet_policy` must exceed by one, and whether that\nwrite (and a delete) needs the approvers' quorum. Both absent when the\nchain could not be read, and when the wallet has no policy\n(`policy: none`).\n\nA response that carries `version` describes ONE record of the chain,\nread at the newest block when the call is made: `rules`, `approval`,\n`capabilities`, `authorized_key_hashes`, `refund_addresses` and\n`frozen` are that record's, so a policy stored a moment ago reads back\nas stored, with nothing to invalidate first. An RPC node a block behind\ncan still answer the previous record for a moment: compare what you\nwrote and retry on a mismatch. A response without `version` has no\npolicy (`policy: none`) or could not read the chain and answers the\ncoordinator's last copy. A record the\nkeystore could not decrypt is an error (`503` when the keystore is\nunavailable), never a version without its rules.\n",
         "responses": {
           "200": {
             "description": "Current policy + usage",
@@ -3871,7 +3871,7 @@
         ],
         "operationId": "signPolicy",
         "summary": "Sign an encrypted policy (for on-chain submission)",
-        "description": "The keystore signs the message the contract rebuilds —\n`store_wallet_policy:v2:{wallet_pubkey}:{version}:{locked}:{valid_until}:{len}:{encrypted_data}:{caller}` —\nwith the wallet's key. The signature, the encrypted data, the public\nkey, and the `version`, `locked` and `valid_until` the answer carries\nform the payload for the on-chain `store_wallet_policy(...)` call:\npass all three exactly as answered, they are inside the signature.\n`valid_until` is seven days from signing; the contract refuses the\nsignature after it.\n\n`caller` is the account that will SEND that call, and it is signed: the\nanswer works for that account and no other. Sending the prepared payload\nfrom anywhere else is refused on chain. `version` is the chain's plus\none, so the answer is good for exactly one write.\n\n**A locked policy.** When the policy on chain carries\n`approval.locked`, the keystore signs only with that policy's\napprovers' quorum. This call then answers `status: pending_approval`\nwith the `approval_id` the approvers vote on (`approve` /\n`reject`, as for any pending operation) and a `request_id`. The\napproval's `request_data` carries the new policy as the keystore\nopened it, `policy_json`, with the keystore's statement over it and\nits ciphertext (`keystore_public_key`, `policy_statement_signature`);\nan approver reads the text only once that statement verifies with the\n`policy_hash` of the `policy_update` operation it signs\n(`verifyPolicyStatement` with `policyHash`). The current policy's\n`webhook_url` receives `approval_needed` with the same\n`request_data`. Once the threshold\nis met the signature is on `GET /wallet/v1/requests/{request_id}`\n(`status: success`, `result.wallet_signature`, `version`,\n`locked`, `valid_until`, `encrypted_data`); the owner sends\n`store_wallet_policy` with it, within `valid_until`. A vote the keystore does not count, or a policy that moved\non under the approval, fails the request with the keystore's words.\nThe first policy of a wallet, and any write over an unlocked policy,\nis signed at once.\n",
+        "description": "The keystore signs the message the contract rebuilds —\n`store_wallet_policy:v3:{wallet_pubkey}:{version}:{locked}:{unfreeze}:{valid_until}:{len}:{encrypted_data}:{caller}` —\nwith the wallet's key. The signature, the encrypted data, the public\nkey, and the `version`, `locked`, `unfreeze` and `valid_until` the\nanswer carries form the payload for the on-chain\n`store_wallet_policy(...)` call: pass all four exactly as answered,\nthey are inside the signature.\n`valid_until` is seven days from signing — for a write the approvers\nreleased, at most one day past the end of their approval; the\ncontract refuses the signature after it.\n\n`caller` is the account that will SEND that call, and it is signed: the\nanswer works for that account and no other. Sending the prepared payload\nfrom anywhere else is refused on chain. `version` is the chain's plus\none, so the answer is good for exactly one write.\n\n**A locked policy.** When the policy on chain carries\n`approval.locked`, the keystore signs only with that policy's\napprovers' quorum. This call then answers `status: pending_approval`\nwith the `approval_id` the approvers vote on (`approve` /\n`reject`, as for any pending operation) and a `request_id`. The\napproval's `request_data` carries the new policy as the keystore\nopened it, `policy_json`, with the keystore's statement over it and\nits ciphertext (`keystore_public_key`, `policy_statement_signature`);\nan approver reads the text only once that statement verifies with the\n`policy_hash` of the `policy_update` operation it signs\n(`verifyPolicyStatement` with `policyHash`). The current policy's\n`webhook_url` receives `approval_needed` with the same\n`request_data`. Once the threshold\nis met the signature is on `GET /wallet/v1/requests/{request_id}`\n(`status: success`, `result.wallet_signature`, `version`,\n`locked`, `unfreeze`, `valid_until`, `encrypted_data`); the owner sends\n`store_wallet_policy` with it, within `valid_until`. A vote the keystore does not count, or a policy that moved\non under the approval, fails the request with the keystore's words.\nThe first policy of a wallet, and any write over an unlocked policy,\nis signed at once.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -4130,7 +4130,7 @@
         ],
         "operationId": "getApprovalDetail",
         "summary": "Get a single pending approval's detail",
-        "description": "One approval, for the page and the program an approver votes with.\nTold to whoever holds the approval's id, which is random and is handed\nto an approver by the wallet's owner or by the webhook; rate-limited\nby IP. The approvals waiting on a wallet are listed to the wallet's\nown key (`GET /wallet/v1/pending_approvals`) and to its owner inside\nan owner's session (`GET /wallet/v1/pending_approvals_by_pubkey`). The\n`wallet_pubkey` and `request_hash` are the values an approver binds\ninto the NEP-413 vote message\n(`approve:{id}:{wallet_pubkey}:{request_hash}:{valid_until}` /\n`reject:{id}:{wallet_pubkey}:{request_hash}:{valid_until}`); the dashboard renders `op`.\n",
+        "description": "One approval, for the page and the program an approver votes with.\nTold to whoever holds the approval's id, which is random and is handed\nto an approver by the wallet's owner or by the webhook; rate-limited\nby IP. The approvals waiting on a wallet are listed to the wallet's\nown key (`GET /wallet/v1/pending_approvals`) and to its owner inside\nan owner's session (`GET /wallet/v1/pending_approvals_by_pubkey`). The\n`wallet_pubkey`, `request_hash` and `valid_until` are the values an approver binds\ninto the NEP-413 vote message\n(`approve:{id}:{wallet_pubkey}:{request_hash}:{valid_until}` /\n`reject:{id}:{wallet_pubkey}:{request_hash}:{valid_until}`); the dashboard renders `op`.\n",
         "security": [],
         "parameters": [
           {
@@ -4238,7 +4238,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "`already_approved`: this account has already voted on this\napproval, approve or reject. One vote per account.\n`conflict`: the approval is no longer pending (approved, rejected\nor expired); the message names its state. Stop; do not retry.\n",
+            "description": "`already_approved`: this account has already voted on this\napproval, approve or reject. One vote per account.\n`conflict`: the approval is no longer pending (approved, rejected\nor expired) or its `valid_until` has passed; the message names its\nstate. Stop; do not retry.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -4331,7 +4331,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "`already_approved`: this account has already voted YES on this\napproval. One vote per account; a repeated NO vote is answered\n`200` (see above).\n`conflict`: the approval is no longer pending (approved, rejected\nor expired); the message names its state. Stop; do not retry.\n",
+            "description": "`already_approved`: this account has already voted YES on this\napproval. One vote per account; a repeated NO vote is answered\n`200` (see above).\n`conflict`: the approval is no longer pending (approved, rejected\nor expired) or its `valid_until` has passed; the message names its\nstate. Stop; do not retry.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -12206,7 +12206,7 @@
           },
           "locked": {
             "type": "boolean",
-            "description": "The policy is changed only with these approvers' quorum: every\nlater `store_wallet_policy` — including the one that clears this\nflag — and every `delete_wallet_policy` waits for `threshold`\nvotes (`signPolicy` answers `pending_approval`). The owner alone\ncan set it, as a tightening, and cannot clear it. Freezing and\nunfreezing are not policy writes and stay the owner's. Accepted\nonly with a reachable quorum: `threshold` ≥ 1 and at least that\nmany approvers with an `id`.\n"
+            "description": "The policy is changed only with these approvers' quorum: every\nlater `store_wallet_policy` — including the one that clears this\nflag — and every `delete_wallet_policy` waits for `threshold`\nvotes (`signPolicy` answers `pending_approval`). The owner alone\ncan set it, as a tightening, and cannot clear it. Freezing stays\nthe owner's (`freeze_wallet`); while the lock holds, the freeze is\nlifted only by a policy write with `unfreeze`, under the quorum.\nAccepted only with a reachable quorum — `threshold` ≥ 1 and at\nleast that many approvers with an `id` — and only when the\naccount storing the policy is none of the approvers.\n"
           },
           "auto_up_to": {
             "type": "object",
@@ -12531,7 +12531,8 @@
           "wallet_id",
           "controller",
           "frozen",
-          "policy_frozen"
+          "policy_frozen",
+          "contract_frozen"
         ],
         "properties": {
           "wallet_id": {
@@ -12549,10 +12550,14 @@
             "type": "boolean",
             "description": "The policy's own `frozen` alone. A write built from this response sends it as `frozen` to keep the freeze; sending `false`, or leaving it out, lifts it."
           },
+          "contract_frozen": {
+            "type": "boolean",
+            "description": "The contract's freeze alone (`freeze_wallet`): `unfreeze_wallet` lifts it, except while the policy is locked; then a policy write with `unfreeze`, which the approvers' quorum decides, lifts it and the lock stays."
+          },
           "version": {
             "type": "integer",
             "format": "int64",
-            "description": "The policy's version on chain; the next `store_wallet_policy` carries this plus one. `0` for a policy stored before versions. Absent when the chain could not be read."
+            "description": "The policy's version on chain; the next `store_wallet_policy` carries this plus one. `0` for a policy stored before versions. Absent when the chain could not be read, and when the wallet has no policy: the next write then continues a deleted policy's versions, so take its version from `sign-policy`."
           },
           "locked": {
             "type": "boolean",
@@ -12626,7 +12631,7 @@
           },
           "frozen": {
             "type": "boolean",
-            "description": "The policy's own freeze; absent is `false`. While it is `true` the wallet starts no operation, whatever the contract's freeze flag says. It changes only by a policy write, so on a locked policy (`approval.locked`) setting it and lifting it both wait for the approvers' quorum: a freeze the owner's key alone cannot lift when the threshold needs approvers other than the owner. The contract's `freeze_wallet` / `unfreeze_wallet` stay the owner's instant brake."
+            "description": "The policy's own freeze; absent is `false`. While it is `true` the wallet starts no operation, whatever the contract's freeze flag says. It changes only by a policy write, so on a locked policy (`approval.locked`) setting it and lifting it both wait for the approvers' quorum, in which the owner has no vote (a lock naming the owner is refused when it is stored). The contract's `freeze_wallet` is the owner's instant brake; under a lock it is lifted by a policy write with `unfreeze`, under the quorum."
           }
         }
       },
@@ -12729,6 +12734,10 @@
           "caller": {
             "type": "string",
             "description": "The NEAR account that will send `store_wallet_policy`. Signed, so\nthe signature is usable by that account only.\n"
+          },
+          "unfreeze": {
+            "type": "boolean",
+            "description": "The write also lifts the contract's freeze (`freeze_wallet`); absent is `false`. Under a lock the approvers vote on it with the rest of the write, and it is how a locked wallet is unfrozen: the contract refuses `unfreeze_wallet` while the policy is locked, and the lock stays."
           }
         }
       },
@@ -12750,6 +12759,7 @@
           "public_key_hex",
           "version",
           "locked",
+          "unfreeze",
           "valid_until",
           "policy_hash"
         ],
@@ -12769,10 +12779,14 @@
             "type": "boolean",
             "description": "The new policy's `approval.locked`, as the keystore read it from the plaintext. `store_wallet_policy` must be called with exactly this; it is inside the signature."
           },
+          "unfreeze": {
+            "type": "boolean",
+            "description": "Whether the write lifts the contract's freeze, as asked. `store_wallet_policy` must be called with exactly this; it is inside the signature."
+          },
           "valid_until": {
             "type": "integer",
             "format": "int64",
-            "description": "Unix seconds after which the contract refuses this signature — seven days from signing. `store_wallet_policy` must be called with exactly this; it is inside the signature."
+            "description": "Unix seconds after which the contract refuses this signature — seven days from signing, and for a write the approvers released at most one day past the end of their approval. `store_wallet_policy` must be called with exactly this; it is inside the signature."
           },
           "policy_hash": {
             "type": "string",
@@ -12808,11 +12822,11 @@
           "request_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Where the signature appears once the threshold is met: `GET /wallet/v1/requests/{request_id}` → `status: success`, `result` = `{wallet_signature, public_key_hex, wallet_pubkey, version, locked, valid_until, policy_hash, request_hash, encrypted_data, caller}`. `status: failed` with `result.error` when the keystore refused the votes or the policy moved on."
+            "description": "Where the signature appears once the threshold is met: `GET /wallet/v1/requests/{request_id}` → `status: success`, `result` = `{wallet_signature, public_key_hex, wallet_pubkey, version, locked, unfreeze, valid_until, policy_hash, request_hash, encrypted_data, caller}`. `status: failed` with `result.error` when the keystore refused the votes or the policy moved on."
           },
           "request_hash": {
             "type": "string",
-            "description": "The `policy_update` operation hash the approvers sign (see `Nep413Auth`): `{wallet_pubkey, policy_hash, version, locked, caller}`, canonical."
+            "description": "The `policy_update` operation hash the approvers sign (see `Nep413Auth`): `{kind: \"policy_update\", wallet_pubkey, policy_hash, version, locked, unfreeze, replaces_updated_at, caller}`, canonical. `replaces_updated_at` is the policy entry's `updated_at` on chain (nanoseconds, a decimal string): the votes are on that state, and a write or a freeze after it leaves them counting for nothing."
           },
           "required_approvals": {
             "type": "integer"
@@ -12820,7 +12834,7 @@
           "request_data": {
             "type": "object",
             "additionalProperties": {},
-            "description": "What the approvers are approving: `policy_hash`, `version`, `locked`, `caller`, `wallet_pubkey`, `encrypted_data`, and `policy_json` (the new policy's plaintext, byte for byte) with `keystore_public_key` and `policy_statement_signature`, the keystore's statement over it. An approver shows `policy_json` only when that statement verifies with the `policy_hash` of the operation it signs."
+            "description": "What the approvers are approving: `policy_hash`, `version`, `locked`, `unfreeze` (the write also lifts the contract's freeze), `caller`, `wallet_pubkey`, `encrypted_data`, and `policy_json` (the new policy's plaintext, byte for byte) with `keystore_public_key` and `policy_statement_signature`, the keystore's statement over it. An approver shows `policy_json` only when that statement verifies with the `policy_hash` of the operation it signs. `in_force` is the policy the change replaces, the same way: `encrypted_data` (its ciphertext on chain), `policy_json`, `keystore_public_key`, `policy_statement_signature` and `policy_hash`; an approver reads it only when that ciphertext is the one on chain and the statement verifies, to say what the change does to the policy in force, its freeze included."
           }
         }
       },
@@ -12908,7 +12922,7 @@
           "valid_until": {
             "type": "integer",
             "format": "int64",
-            "description": "`expires_at` in unix seconds: the end of the approval, the last field of the vote's text. The keystore counts no vote from then on, so a vote cannot be used after its approval has ended."
+            "description": "`expires_at` in unix seconds: the end of the approval, the last field of the vote's text. The keystore counts no vote from then on by its own clock, which its host supplies, so a vote cannot be used after its approval has ended."
           }
         }
       },
@@ -13000,7 +13014,7 @@
           "valid_until": {
             "type": "integer",
             "format": "int64",
-            "description": "`expires_at` in unix seconds: the end of the approval, the last field of the vote's text. The keystore counts no vote from then on, so a vote cannot be used after its approval has ended."
+            "description": "`expires_at` in unix seconds: the end of the approval, the last field of the vote's text. The keystore counts no vote from then on by its own clock, which its host supplies, so a vote cannot be used after its approval has ended."
           },
           "created_at": {
             "type": "string",
@@ -13052,7 +13066,7 @@
       },
       "Nep413Auth": {
         "type": "object",
-        "description": "NEP-413 signed authentication payload. The signed message binds the\nwallet's on-chain pubkey so a vote can't be replayed onto another wallet:\n`approve:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}` for approve, or\n`reject:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}` for reject. The\n`wallet_pubkey`, `request_hash` and `valid_until` come from\n`getApprovalDetail` (or `listPendingApprovals`); no vote counts from\n`valid_until` on. `recipient` for the NEP-413 signature is the\nwallet contract id.\n",
+        "description": "NEP-413 signed authentication payload. The signed message binds the\nwallet's on-chain pubkey so a vote can't be replayed onto another wallet:\n`approve:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}` for approve, or\n`reject:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}` for reject. The\n`wallet_pubkey`, `request_hash` and `valid_until` come from\n`getApprovalDetail` (or `listPendingApprovals`); no vote counts from\n`valid_until` on. Sign only a `valid_until` that equals the approval's\n`expires_at` and lies within the next 24 hours: the keystore counts a\nvote from 24 hours before its end, so a vote for a later end is one\nthe API could hold back and use then. `recipient` for the NEP-413\nsignature is the wallet contract id.\n",
         "required": [
           "signature",
           "public_key",
@@ -13076,7 +13090,7 @@
       },
       "ContractVoteAuth": {
         "type": "object",
-        "description": "A vote from an approver without access keys: a NEP-616 wallet contract\nowned by an EVM key or a passkey. `authorization` is the blob the\napprover's wallet resolves, sent verbatim; its payload must be the same\nstring a key holder signs, `approve:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}`\nor `reject:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}`.\n\nAccepted only from an account running a wallet build this deployment\nlists. The coordinator calls `w_is_signature_allowed` and\n`w_resolve_auth` on `account_id` at one block before storing the vote,\nand the keystore does again before signing. EIP-712 wallets resolve\nwith `{purpose: \"PROVE_OWNERSHIP\", recipient, authorization}`, where\n`recipient` is this deployment's contract id (`outlayer.near` on\nmainnet, `outlayer.testnet` on testnet). Passkey (NEP-641) wallets\nresolve with `{path: [], authorization}`; an authorization that leaves\nsub-authorizations pending is refused. A passkey message timestamped in\nthe future is refused by the wallet itself; sign with a timestamp a\nlittle in the past.\n",
+        "description": "A vote from an approver without access keys: a NEP-616 wallet contract\nowned by an EVM key or a passkey. `authorization` is the blob the\napprover's wallet resolves, sent verbatim; its payload must be the same\nstring a key holder signs, `approve:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}`\nor `reject:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}`,\nwith a `valid_until` checked as `Nep413Auth` says.\n\nAccepted only from an account running a wallet build this deployment\nlists. The coordinator calls `w_is_signature_allowed` and\n`w_resolve_auth` on `account_id` at one block before storing the vote,\nand the keystore does again before signing. EIP-712 wallets resolve\nwith `{purpose: \"PROVE_OWNERSHIP\", recipient, authorization}`, where\n`recipient` is this deployment's contract id (`outlayer.near` on\nmainnet, `outlayer.testnet` on testnet). Passkey (NEP-641) wallets\nresolve with `{path: [], authorization}`; an authorization that leaves\nsub-authorizations pending is refused. A passkey message timestamped in\nthe future is refused by the wallet itself; sign with a timestamp a\nlittle in the past.\n",
         "required": [
           "account_id",
           "authorization"
