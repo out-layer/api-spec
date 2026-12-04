@@ -4784,12 +4784,19 @@ paths:
         no on-chain price is refused too: unpriced is not free.
 
         **Waiting.** Synchronous by default: the connection is held until the
-        run finishes or the server's window elapses. Send `"async": true` for
-        anything longer — it returns at once with `call_id` and `poll_url`, and
-        that path has no window at all. A synchronous call that outruns the
-        window is settled, not suspended: `408`, charged for the compute
-        authorised and never for the operation. Do not retry it — the original
-        may still be running and will be charged.
+        run finishes or the server's window elapses — 90 seconds. Send
+        `"async": true` for anything longer — it returns at once with `call_id`
+        and `poll_url`, and that path has no window at all. A synchronous call
+        that outruns the window is settled, not suspended: `408`, charged for
+        the compute authorised if the call had started (nothing if it never
+        left the queue) and never for the operation. A settled call that had
+        not started is not run afterwards; one already running finishes, and
+        what it did stands. Do not retry it — the retry is a second call.
+
+        **Hanging up changes nothing.** A call ends with its result or with its
+        window whether or not the caller is still connected, and is settled
+        the same way. Until then it is in flight: on a subscription it holds
+        the key's slot (`429 call_already_in_flight`) for at most the window.
       security:
         - PaymentKeyAuth: []
       parameters:
@@ -4955,7 +4962,9 @@ paths:
             * `call_already_in_flight` — an ALLOWANCE runs one call at a time
               (a sponsored key: as many as its code's `max_parallel`).
               **`terminal: false`**: it clears by itself when the call in flight
-              finishes, so the move is to wait, or to fund the key (money is not
+              finishes or its window ends — a synchronous call's 90 seconds,
+              whether or not its caller stayed connected — so the move is to
+              wait, or to fund the key (money is not
               limited this way, and a funded key answers both at once);
             * `operation_limit_reached` — a connector's own ceiling on one
               operation (a technical cap against a loop), with `limit`,
