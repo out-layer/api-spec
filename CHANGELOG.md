@@ -65,7 +65,11 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
 - **`GET /calls/{call_id}` checks the payment key's secret.** A header that
   names the call's owner and nonce with any other secret answers `401
   invalid_key`; a call made by another key or wallet answers `404
-  call_not_found`, the same as an id no call has.
+  call_not_found`, the same as an id no call has. A key that was closed or
+  deleted still reads the calls it made.
+- **`GET /public/jobs` lists an HTTPS call without its error.** `error_details`
+  is `null` for an HTTPS call; its caller reads the error from
+  `GET /calls/{call_id}`. A request from the chain keeps its reason.
 
 - **`POST /call`: the synchronous window is 90 seconds, and a call does not
   follow its connection.** A caller who hangs up no longer leaves the call

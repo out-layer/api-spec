@@ -5016,9 +5016,10 @@ paths:
       operationId: getCallResult
       summary: Poll an asynchronous call
       description: |
-        Read with the payment key that made the call (its secret is checked as
-        `/call` checks it), or with the `wk_` of the wallet that owns that key.
-        A call that is not the reader's answers as one that does not exist.
+        Read with the payment key that made the call, by its secret, or with
+        the `wk_` of the wallet that owns that key. A key that was closed or
+        deleted still reads the calls it made. A call that is not the reader's
+        answers as one that does not exist.
       security:
         - PaymentKeyAuth: []
         - BearerAuth: []

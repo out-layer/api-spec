@@ -5620,7 +5620,7 @@
         ],
         "operationId": "getCallResult",
         "summary": "Poll an asynchronous call",
-        "description": "Read with the payment key that made the call (its secret is checked as\n`/call` checks it), or with the `wk_` of the wallet that owns that key.\nA call that is not the reader's answers as one that does not exist.\n",
+        "description": "Read with the payment key that made the call, by its secret, or with\nthe `wk_` of the wallet that owns that key. A key that was closed or\ndeleted still reads the calls it made. A call that is not the reader's\nanswers as one that does not exist.\n",
         "security": [
           {
             "PaymentKeyAuth": []
