@@ -76,7 +76,6 @@ These exist in the coordinator but are not part of the public API:
 
 - `POST /internal/wallet-check` — worker-to-coordinator policy check
 - `POST /internal/wallet-audit` — worker-to-coordinator audit logging
-- `POST /internal/vault-event` — on-chain event ingestion
 
 They use a separate auth scheme (`X-Internal-Wallet-Auth`) and are subject to change without notice.
 
