@@ -5620,6 +5620,7 @@
         ],
         "operationId": "getCallResult",
         "summary": "Poll an asynchronous call",
+        "description": "Read with the payment key that made the call (its secret is checked as\n`/call` checks it), or with the `wk_` of the wallet that owns that key.\nA call that is not the reader's answers as one that does not exist.\n",
         "security": [
           {
             "PaymentKeyAuth": []
@@ -5654,7 +5655,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
-            "description": "No call has this id; `reason` is `call_not_found`.",
+            "description": "No call with this id was made by this key or this wallet; `reason` is `call_not_found`.",
             "content": {
               "application/json": {
                 "schema": {
