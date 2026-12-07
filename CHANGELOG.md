@@ -29,7 +29,11 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
   setup and collect the agent's key, with
   `GET /wallet/v1/contract/setup/owner` and
   `POST /wallet/v1/contract/setup/owner` for the owner's page under the
-  one-time `WalletContractSetupToken` (`Authorization: Bearer`);
+  one-time `WalletContractSetupToken` (`Authorization: Bearer`); a wallet
+  that has a wallet contract finishes its setup only with `owner_signature`,
+  the owner's NEP-413 signature of the hand-over (`401 invalid_signature`
+  without it), and `PUT /wallet/v1/contract` names only the account on
+  record for such a wallet (`409 conflict` for any other);
   `POST /wallet/contract/v1/operations`,
   `GET /wallet/contract/v1/operations/{id}` and
   `POST /wallet/contract/v1/operations/{id}/relay` run its operations under
@@ -62,6 +66,31 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
 
 ### Changed
 
+- **Agent On-chain custody signs with ML-DSA-65.** The wallet contract's
+  standard is `wallet-two-key-ml-dsa-65`: its state holds the hash of the
+  agent's key and of the enclave's
+  (`SHA3-256("near:ml-dsa-65-pubkey-hash:v1" ‖ public key)`), and every move
+  out of the wallet contract needs an ML-DSA-65 signature of the agent's key
+  and one of the enclave's. `GET /wallet/v1/contract/key` and
+  `GET /wallet/v1/contract/setup/owner` answer `tee_key_hash`, `standard` and
+  `root` in place of `tee_public_key`, under the keystore's statement
+  `OUTLAYER_WALLET_CONTRACT_TEE_KEY/V2` (seven lines). `PUT /wallet/v1/contract`
+  and `POST /wallet/v1/contract/setup/owner` take `agent_public_key` (1952
+  bytes in base64), and a wallet contract answers it with `agent_key_hash`.
+  `recipient_public_key` is a one-time X-Wing public key (1216 bytes in
+  base64) whose SHA3-256 the setup link carries as `to`; `sealed_agent_key` is
+  1233 bytes sealed with X-Wing, first byte `0x04`; the NEP-413 nonce of the
+  agent key's request is `outlayer/agent-key/v2/nonce` and the seed's HMAC key
+  `outlayer/agent-key/v2` (the owner's own key and signature stay Ed25519).
+  `GET /wallet/v1/contract/setup` answers `collected` and `409` once a sealed
+  key waited 24 hours uncollected; `POST /wallet/v1/contract/setup/collected`
+  drops the sealed key when the agent has stored it. `x-agent-signature` is
+  the ML-DSA-65 signature in base64 (3309 bytes) over bytes that start with
+  `OUTLAYER_AGENT_REQUEST/V2`. `tee_half` and `agent_half` are
+  `WalletContractHalf` objects, `{public_key, signature}` in base64, signed
+  over `NEAR_WALLET_TWO_KEY_ML_DSA_65/V1/TEE` and `…/V1/AGENT` followed by the
+  request's hash; the agent holds the enclave's `public_key` to the hash in
+  the contract's pair before it signs.
 - **`GET /calls/{call_id}` checks the payment key's secret.** A header that
   names the call's owner and nonce with any other secret answers `401
   invalid_key`; a call made by another key or wallet answers `404
