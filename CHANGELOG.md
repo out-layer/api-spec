@@ -6,6 +6,14 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
 
 ### Added
 
+- **An address with terms of its own.** `WalletPolicyRules.recipients`
+  (`RecipientRule`): `exempt` takes a payment to the address on NEAR out of
+  the general limits, the hourly count and the approvals; `limits` are its own
+  caps over everything sent to it, and `over` (`refuse` | `ask`) what happens
+  past one. A rule for an address the address list refuses, one that sets
+  nothing, an address named twice and `ask` without a quorum are refused when
+  the policy is stored.
+
 - **The owner signs in to the wallets they own.** `GET /wallet/v1/owner/wallets`
   (`OwnerSession`, the inbox's sign-in) lists the wallets of the account's
   exit scopes, with their wallet contracts and generations. Under the same

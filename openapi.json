@@ -12371,6 +12371,69 @@
           },
           "rate_limit": {
             "$ref": "#/components/schemas/RateLimit"
+          },
+          "recipients": {
+            "type": "array",
+            "description": "Addresses held to terms of their own, one entry per address.",
+            "items": {
+              "$ref": "#/components/schemas/RecipientRule"
+            }
+          }
+        }
+      },
+      "RecipientRule": {
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "description": "An address with terms of its own, beside the general rules.\n\n`exempt: true`: a payment to it on NEAR — `transfer`, `withdraw`,\n`intents_transfer` — is outside the general caps: not counted in\n`limits` and not held to them, not held to the hourly count, and not\nput before the approvers by `approval`. A withdrawal to another chain\nis not (an address names no chain; the same string elsewhere is\nanother holder), nor is a call or any other kind aimed at it.\n\n`limits` + `over`: the address's own caps, counted over every\noperation whose destination is the address (what a call's arguments\nsend is not seen). A delete naming it as beneficiary is refused. Past a\ncap the operation is refused (`over: refuse`, the default) or answers\n`pending_approval` (`over: ask`), whatever `approval.auto_up_to` and\n`approval.excluded_types` say.\n\nExempt with caps of its own replaces the general caps for the address;\ncaps alone are counted in both. A rule does not list an address: under\na whitelist the address must be on `addresses.list`, and an entry for\nan address the list refuses is refused when the policy is stored, as is\nan entry that sets nothing, an address named twice, `over` without\ncaps, `over: ask` without a reachable quorum in `approval`, and a\nmember the schema does not name.\n\nFor an agent with a wallet contract: the contract `exempt` (what\nreturns there is never limited), the working account `exempt` with a\ndaily cap of its own and `over: ask` (what the agent takes out for a\npiece of work).\n",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "An account or address, matched as `addresses.list` matches (an EVM address in any letter case)."
+          },
+          "exempt": {
+            "type": "boolean"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/RecipientLimits"
+          },
+          "over": {
+            "type": "string",
+            "enum": [
+              "refuse",
+              "ask"
+            ]
+          }
+        }
+      },
+      "RecipientLimits": {
+        "type": "object",
+        "description": "An address's own caps: maps of `token_id → amount` in the token's smallest unit (`native` in yoctoNEAR, `\"*\"` for every token). `per_transaction` is checked on every signature; `hourly`, `daily` and `monthly` against what the wallet sent to the address in the window.",
+        "properties": {
+          "per_transaction": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "hourly": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "daily": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "monthly": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
