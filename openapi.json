@@ -314,6 +314,19 @@
           "Meta"
         ],
         "operationId": "listTokens",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "OwnerSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OwnerWalletId"
+          }
+        ],
         "summary": "List supported tokens",
         "description": "Returns the token catalog supported for swaps and cross-chain withdraws\nvia NEAR Intents. Token IDs are typed as `nep141:<contract>` and map to\neach chain via `defuse_asset_id`.\n",
         "responses": {
@@ -3760,8 +3773,19 @@
           "Requests"
         ],
         "operationId": "getRequest",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "OwnerSession": []
+          }
+        ],
         "summary": "Get a single request's status",
         "parameters": [
+          {
+            "$ref": "#/components/parameters/OwnerWalletId"
+          },
           {
             "name": "id",
             "in": "path",
@@ -3795,12 +3819,123 @@
         }
       }
     },
+    "/wallet/v1/owner/wallets": {
+      "get": {
+        "tags": [
+          "Policy"
+        ],
+        "operationId": "listOwnerWallets",
+        "summary": "The wallets the signed-in owner holds",
+        "description": "Every wallet whose scope is `owner:<the session's account>:<generation>`:\nthe wallets agents made from exit links the account completed. Each\nnames its NEAR account, its generation, whether that generation is the\nowner's current one, its wallet contract when it has one, and whether\nOutLayer holds a policy for it (the chain is the authority). Under the\nsame session the policy routes (`getPolicy`, `encryptPolicy`,\n`signPolicy`, `openPolicy`, and `getRequest` for a policy write) take\n`X-Wallet-Id` for a wallet of the current generation, and so does\n`listTokens`, a catalog; `signPolicy` then signs for the session's\naccount as `caller` alone. At most three changes of one wallet's policy\nover the version in force wait for its approvers at a time from the\nowner's session, and three from the wallet's key (`409` beyond). A session\nreaches no other wallet route.\n",
+        "security": [
+          {
+            "OwnerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owner's wallets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "account",
+                    "generation",
+                    "wallets"
+                  ],
+                  "properties": {
+                    "account": {
+                      "type": "string"
+                    },
+                    "generation": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "The owner's current generation; null for an account not registered for an exit."
+                    },
+                    "wallets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "wallet_id",
+                          "account",
+                          "generation",
+                          "current",
+                          "wallet_contract",
+                          "policy"
+                        ],
+                        "properties": {
+                          "wallet_id": {
+                            "type": "string"
+                          },
+                          "account": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The wallet's NEAR account (64 hex); its working account when it has a wallet contract."
+                          },
+                          "generation": {
+                            "type": "integer"
+                          },
+                          "current": {
+                            "type": "boolean"
+                          },
+                          "wallet_contract": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "policy": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`session_required` or `session_replaced`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/wallet/v1/policy": {
       "get": {
         "tags": [
           "Policy"
         ],
         "operationId": "getPolicy",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "OwnerSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OwnerWalletId"
+          }
+        ],
         "summary": "Get current decrypted policy",
         "description": "Returns the wallet's current policy (decrypted by the keystore TEE),\nplus the current usage counters used by velocity-limit checks.\n\n`policy` states whether a policy exists at all: `none` — no policy is\nstored and every operation is allowed; `stored` — the `rules`,\n`approval`, `capabilities` and `authorized_key_hashes` fields are the\npolicy as written. A response without `policy` could not read the\nchain; it says nothing about the policy rather than guessing.\n\n`version` and `locked` are the policy's state on chain: the version\nthe next `store_wallet_policy` must exceed by one, and whether that\nwrite (and a delete) needs the approvers' quorum. Both absent when the\nchain could not be read, and when the wallet has no policy\n(`policy: none`).\n\nA response that carries `version` describes ONE record of the chain,\nread at the newest block when the call is made: `rules`, `approval`,\n`capabilities`, `authorized_key_hashes`, `refund_addresses` and\n`frozen` are that record's, so a policy stored a moment ago reads back\nas stored, with nothing to invalidate first. An RPC node a block behind\ncan still answer the previous record for a moment: compare what you\nwrote and retry on a mismatch. A response without `version` has no\npolicy (`policy: none`) or could not read the chain and answers the\ncoordinator's last copy. A record the\nkeystore could not decrypt is an error (`503` when the keystore is\nunavailable), never a version without its rules.\n",
         "responses": {
@@ -3829,6 +3964,19 @@
           "Policy"
         ],
         "operationId": "encryptPolicy",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "OwnerSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OwnerWalletId"
+          }
+        ],
         "summary": "Encrypt a policy for on-chain storage",
         "description": "Sends a policy JSON to the keystore TEE for encryption. The returned\n`encrypted_base64` is what gets stored in NEAR via\n`store_wallet_policy(...)` after the keystore signs it; `policy_hash`\nis the sha256 of the canonical plaintext that was encrypted — what a\nlocked policy's approvers vote on, and the statement's `vote` line.\n\n`approval.locked: true` is accepted only with a reachable quorum —\n`threshold` of at least 1 and at least that many approvers with an\n`id` — and is otherwise `400 invalid_request`: a lock nobody could\nlift is never stored.\n\n**Check the ciphertext before you sign it into a transaction.** The\nowner cannot decrypt `encrypted_base64`, so the answer carries what\nholds it to a plaintext: `policy_json`, the exact text the keystore\nencrypted, and the keystore's statement over the two\n(`keystore_public_key`, `policy_statement_signature`, `policy_hash`).\nThe keystore signs it with its registration key in the keystore DAO,\nan ed25519 key; a keystore without one encrypts nothing. The statement\nis this text, one field per line, joined by `\\n`, with no newline at\nthe end:\n\n```\nOUTLAYER_WALLET_POLICY/V1\ndao:<the keystore DAO's account>\nwallet:<the wallet's key as the contract stores it, ed25519:<hex>>\nblob:<sha256 of the decoded bytes of encrypted_base64, hex>\npolicy:<sha256 of the bytes of policy_json, hex>\nvote:<policy_hash: sha256 of the canonical JSON of policy_json, hex>\n```\n\nA client builds the text from its own values, verifies the Ed25519\nsignature with `keystore_public_key`, asks the keystore DAO through\nits own RPC whether that key is a keystore's\n(`is_keystore_approved({public_key})`), and reads `policy_json` to see\nthat it is the policy it asked for. The API passes the statement\nthrough and checks none of it. `verifyPolicyStatement` of\n`@outlayer/sdk` does the first three.\n",
         "requestBody": {
@@ -3870,6 +4018,19 @@
           "Policy"
         ],
         "operationId": "signPolicy",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "OwnerSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OwnerWalletId"
+          }
+        ],
         "summary": "Sign an encrypted policy (for on-chain submission)",
         "description": "The keystore signs the message the contract rebuilds —\n`store_wallet_policy:v3:{wallet_pubkey}:{version}:{locked}:{unfreeze}:{valid_until}:{len}:{encrypted_data}:{caller}` —\nwith the wallet's key. The signature, the encrypted data, the public\nkey, and the `version`, `locked`, `unfreeze` and `valid_until` the\nanswer carries form the payload for the on-chain\n`store_wallet_policy(...)` call: pass all four exactly as answered,\nthey are inside the signature.\n`valid_until` is seven days from signing — for a write the approvers\nreleased, at most one day past the end of their approval; the\ncontract refuses the signature after it.\n\n`caller` is the account that will SEND that call, and it is signed: the\nanswer works for that account and no other. Sending the prepared payload\nfrom anywhere else is refused on chain. `version` is the chain's plus\none, so the answer is good for exactly one write.\n\n**A locked policy.** When the policy on chain carries\n`approval.locked`, the keystore signs only with that policy's\napprovers' quorum. This call then answers `status: pending_approval`\nwith the `approval_id` the approvers vote on (`approve` /\n`reject`, as for any pending operation) and a `request_id`. The\napproval's `request_data` carries the new policy as the keystore\nopened it, `policy_json`, with the keystore's statement over it and\nits ciphertext (`keystore_public_key`, `policy_statement_signature`);\nan approver reads the text only once that statement verifies with the\n`policy_hash` of the `policy_update` operation it signs\n(`verifyPolicyStatement` with `policyHash`). The current policy's\n`webhook_url` receives `approval_needed` with the same\n`request_data`. Once the threshold\nis met the signature is on `GET /wallet/v1/requests/{request_id}`\n(`status: success`, `result.wallet_signature`, `version`,\n`locked`, `unfreeze`, `valid_until`, `encrypted_data`); the owner sends\n`store_wallet_policy` with it, within `valid_until`. A vote the keystore does not count, or a policy that moved\non under the approval, fails the request with the keystore's words.\nThe first policy of a wallet, and any write over an unlocked policy,\nis signed at once.\n",
         "requestBody": {
@@ -3911,6 +4072,19 @@
           "Policy"
         ],
         "operationId": "openPolicy",
+        "security": [
+          {
+            "BearerAuth": []
+          },
+          {
+            "OwnerSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OwnerWalletId"
+          }
+        ],
         "summary": "Read a policy's ciphertext, with the keystore's statement",
         "description": "The plaintext of a policy ciphertext of this wallet, exactly as it was\nencrypted, with the keystore's statement over the two — the same\nstatement `encrypt-policy` answers (`OUTLAYER_WALLET_POLICY/V1`).\n\nThis is how a stored policy is read without trusting the API: take\n`encrypted_data` from your own `get_wallet_policy` view call on the\ncontract, ask here for its plaintext, and verify the statement — the\nsignature, the keystore's key in the DAO (`is_keystore_approved`),\n`blob` against the bytes the chain holds, `policy` against the text\nyou are about to show. The same check holds the ciphertext of a\npolicy update its approvers released (`result.encrypted_data` of the\nrequest) to its plaintext before it is signed into a transaction. The\nstatement's `vote` line, `policy_hash`, is the hash a locked policy's\napprovers vote on for that plaintext.\n\nA ciphertext that is not this wallet's policy, or whose plaintext is\nnot JSON, is `400`. The keystore signs the statement with its ed25519\nregistration key in the keystore DAO; a keystore without one opens\nnothing.\n",
         "requestBody": {
@@ -7821,6 +7995,16 @@
       }
     },
     "parameters": {
+      "OwnerWalletId": {
+        "name": "X-Wallet-Id",
+        "in": "header",
+        "required": false,
+        "description": "Under the owner's session (`OwnerSession`): the wallet the request is for, one whose scope is `owner:<the session's account>:<its current generation>`. Any other wallet is `403 not_wallet_owner`, a wallet of a generation the owner left `409 conflict`. Not sent with the wallet's own key.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
       "TaskId": {
         "name": "id",
         "in": "path",

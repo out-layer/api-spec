@@ -6,6 +6,18 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
 
 ### Added
 
+- **The owner signs in to the wallets they own.** `GET /wallet/v1/owner/wallets`
+  (`OwnerSession`, the inbox's sign-in) lists the wallets of the account's
+  exit scopes, with their wallet contracts and generations. Under the same
+  session `getPolicy`, `encryptPolicy`, `signPolicy`, `openPolicy`,
+  `getRequest` (a policy write) and `listTokens` take `X-Wallet-Id` for a
+  wallet of the owner's current generation; `signPolicy` signs for the
+  session's account as `caller` alone. A session reaches no other wallet
+  route. A locked policy takes at most three changes over the version in
+  force waiting for its approvers at a time from the owner's session, and
+  three from the wallet's key (`409 conflict` beyond), and a change's `request_data`
+  names who asked (`asked_by`: `owner_session:<account>` or `wallet_key`).
+
 - **Votes that expire, and two freezes**: an approver signs
   `{approve|reject}:{approval_id}:{wallet_pubkey}:{request_hash}:{valid_until}`;
   approvals answer `valid_until` (`expires_at` in unix seconds), and no vote
