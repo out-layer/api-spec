@@ -5730,7 +5730,7 @@
             }
           },
           "408": {
-            "description": "The call did not finish inside the synchronous window and has been\nsettled as failed. Terminal — send it as `async` and poll instead.\n",
+            "description": "The call did not finish inside the synchronous window and has been\nsettled as failed: charged its compute budget if a worker had\nstarted it, nothing if none had, never the operation's fee, and any\nattached deposit returned. `error` says which of the two it was.\nTerminal — send long work as `async` and poll instead.\n",
             "content": {
               "application/json": {
                 "schema": {

@@ -143,7 +143,7 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
   way, so a subscription's slot (`429 call_already_in_flight`) is held for at
   most the window. A call settled before a worker took it is not run
   afterwards, and the `408` charges the compute budget only for a call that
-  had started.
+  had started; its `error` says whether it was charged.
 - **Breaking.** A withdrawal that carries `memo` is refused,
   `400 memo_not_supported` (`intentsWithdraw`, `confidentialWithdraw` and
   their dry-runs, where it is the `reason`). No route delivers a memo or a
