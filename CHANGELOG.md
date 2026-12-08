@@ -6,13 +6,30 @@ All notable changes to the OutLayer API spec. The format follows [Keep a Changel
 
 ### Added
 
-- **An address with terms of its own.** `WalletPolicyRules.recipients`
-  (`RecipientRule`): `exempt` takes a payment to the address on NEAR out of
-  the general limits, the hourly count and the approvals; `limits` are its own
-  caps over everything sent to it, and `over` (`refuse` | `ask`) what happens
-  past one. A rule for an address the address list refuses, one that sets
-  nothing, an address named twice and `ask` without a quorum are refused when
-  the policy is stored.
+- **Two policies for an agent with a wallet contract** (`PolicyOf`): the
+  agent's (`agent`, under the wallet's own key) and the wallet contract's
+  (`wallet_contract`, under a key the enclave derives for it), each its own
+  entry on chain with its own version, lock, approvers, waiting changes and
+  spend counters. `encryptPolicy`, `signPolicy` and `openPolicy` take
+  `policy_of` (absent: `agent`) and answer it; `getPolicy` takes
+  `?of=wallet_contract` and answers `policy_of` and `wallet_pubkey`, the key
+  the policy is stored under, with the usage of that policy's own counters.
+  `encryptPolicy`'s `wallet_pubkey` is that key. `getWalletContract` answers
+  `contract_policy_pubkey`; each wallet of `listOwnerWallets` carries
+  `contract_policy_pubkey` and `contract_policy`. An operation of a wallet
+  contract is judged by the contract's policy and counted in its limits; its
+  approval's votes name the contract policy's key (`getApprovalDetail` answers
+  it, with `policy_of`), and so do the votes on a change of that policy.
+  `policy_of: wallet_contract` for a wallet with no wallet contract is
+  `400 bad_request`. A policy write's pending answer, its `request_data` and
+  its released `result` name `policy_of`; `signPolicy` documents its `409`.
+
+- **Payments not counted in the limits.** `WalletPolicyRules.recipients`
+  (`RecipientRule`, `{address, exempt: true}`): a payment on NEAR to the
+  address (`transfer`, `withdraw`, `intents_transfer`) is outside the general
+  limits, the hourly count and the approvals; a withdrawal to another chain
+  and a call are counted. An address the address list refuses, one named
+  twice and `exempt: false` are refused when the policy is stored.
 
 - **The owner signs in to the wallets they own.** `GET /wallet/v1/owner/wallets`
   (`OwnerSession`, the inbox's sign-in) lists the wallets of the account's
