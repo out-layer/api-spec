@@ -4210,7 +4210,7 @@
         ],
         "operationId": "listPendingApprovals",
         "summary": "List pending multisig approvals",
-        "description": "The pending approvals of the wallet the `wk_` key (`Authorization:\nBearer`) belongs to — the agent's own view of what waits on it. Answers\n`{\"approvals\": [...]}` with only the approvals still `pending` and not\nexpired (an approval lives 24 hours). A key lists its own wallet only;\nthe owner sees one wallet's queue, by its key, inside an owner's\nsession (`GET /wallet/v1/pending_approvals_by_pubkey`).\n",
+        "description": "The pending approvals of the wallet the `wk_` key (`Authorization:\nBearer`) belongs to — the agent's own view of what waits on it. Answers\n`{\"approvals\": [...]}` with only the approvals still `pending` and not\nexpired (an approval lives 24 hours), of both of the wallet's\npolicies: each row's `policy_of` says which decides it. A key lists its\nown wallet only; the owner sees one policy's queue, by its key, inside\nan owner's session (`GET /wallet/v1/pending_approvals_by_pubkey`).\n",
         "responses": {
           "200": {
             "description": "Pending approvals",
@@ -4238,7 +4238,7 @@
         ],
         "operationId": "listPendingApprovalsOfWallet",
         "summary": "What waits for approval on one wallet, for its owner",
-        "description": "The pending approvals of the wallet `near_pubkey`, for the dashboard's\nbell and inbox. Told inside an owner's session (`POST /inbox/session`)\nand to the wallet's owner only: the session's account is the owner of\nthe wallet's policy on the contract. The answer carries each operation\nwhole (`op`, `op_canonical`), so nobody else is given it.\n",
+        "description": "The pending approvals decided under the policy `near_pubkey` names,\nfor the dashboard's bell and inbox. The key is a policy entry's: the\nwallet's own key for the agent's policy, or the key of its wallet\ncontract's policy (`contract_policy_pubkey`), and the list holds that\npolicy's approvals only — an operation of the wallet contract and a\nchange of its policy under the contract policy's key, everything else\nunder the wallet's own. Each row names the key again (`wallet_pubkey`,\nthe one its vote text carries) and the policy (`policy_of`). Told\ninside an owner's session (`POST /inbox/session`) and to the owner of\nthat policy entry on the contract only. The answer carries each\noperation whole (`op`, `op_canonical`), so nobody else is given it.\n",
         "security": [
           {
             "OwnerSession": []
@@ -4249,7 +4249,7 @@
             "name": "near_pubkey",
             "in": "query",
             "required": true,
-            "description": "The wallet's public key, as `get_wallet_policies_by_owner` lists it.",
+            "description": "A policy entry's public key, as `get_wallet_policies_by_owner` lists it.",
             "schema": {
               "type": "string"
             }
@@ -4270,10 +4270,14 @@
                     "near_pubkey": {
                       "type": "string"
                     },
+                    "policy_of": {
+                      "$ref": "#/components/schemas/PolicyOf",
+                      "description": "The policy the key names; absent when the key is of no wallet here."
+                    },
                     "pending_approvals": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/PendingApproval"
+                        "$ref": "#/components/schemas/OwnerPendingApproval"
                       }
                     }
                   }
@@ -4304,7 +4308,7 @@
             }
           },
           "403": {
-            "description": "The session's account does not own the wallet (`not_wallet_owner`)",
+            "description": "The session's account does not own that policy entry (`not_wallet_owner`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -13268,10 +13272,87 @@
           }
         }
       },
+      "OwnerPendingApproval": {
+        "type": "object",
+        "description": "One approval in the owner's list (`pending_approvals_by_pubkey`), decided under the policy entry the list was asked by.",
+        "required": [
+          "id",
+          "request_type",
+          "required_approvals",
+          "approved_count",
+          "expires_at",
+          "valid_until",
+          "request_hash",
+          "wallet_pubkey",
+          "policy_of",
+          "created_at",
+          "request_data",
+          "op",
+          "op_canonical"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "request_type": {
+            "$ref": "#/components/schemas/RequestType"
+          },
+          "required_approvals": {
+            "type": "integer"
+          },
+          "approved_count": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": "integer",
+            "description": "`expires_at` in whole unix seconds: the end the vote text names."
+          },
+          "request_hash": {
+            "type": "string",
+            "description": "Approvers sign `approve:{id}:{wallet_pubkey}:{request_hash}:{valid_until}`."
+          },
+          "wallet_pubkey": {
+            "type": "string",
+            "description": "The key the list was asked by, the one the vote text names."
+          },
+          "policy_of": {
+            "$ref": "#/components/schemas/PolicyOf"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "request_data": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "op": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {},
+            "description": "The canonical op, parsed from `op_canonical`, to render."
+          },
+          "op_canonical": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The exact bytes `request_hash` is the sha256 of: an approver hashes this string and shows its parse."
+          }
+        }
+      },
       "PendingApproval": {
         "type": "object",
         "required": [
           "approval_id",
+          "policy_of",
           "type",
           "request_data",
           "request_hash",
@@ -13292,6 +13373,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "policy_of": {
+            "$ref": "#/components/schemas/PolicyOf",
+            "description": "Which of the wallet's policies decides the approval. Its votes name that policy's key: the `wallet_pubkey` that `GET /wallet/v1/policy?of=` answers for it."
           },
           "type": {
             "$ref": "#/components/schemas/RequestType"
